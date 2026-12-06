@@ -530,8 +530,8 @@ export const cancelarComandaSalao = (id) =>
   apiFetch(`/salao/comandas/${id}/cancelar`, { method: 'POST' });
 export const cancelarComandaComSenhaSalao = (id, senha) =>
   apiFetch(`/salao/comandas/${id}/cancelar-com-senha`, { method: 'POST', body: JSON.stringify({ senha }) });
-export const restaurarComandaSalao = (id, senha) =>
-  apiFetch(`/salao/comandas/${id}/restaurar`, { method: 'POST', body: JSON.stringify({ senha }) });
+export const restaurarComandaSalao = (id, senha, itensNaoEnviar = []) =>
+  apiFetch(`/salao/comandas/${id}/restaurar`, { method: 'POST', body: JSON.stringify({ senha, itensNaoEnviar }) });
 export const reabrirComandaSalao = (id) =>
   apiFetch(`/salao/comandas/${id}/reabrir`, { method: 'POST' });
 export const getReivindicacoesPendentes = () => apiFetch('/salao/reivindicacoes');

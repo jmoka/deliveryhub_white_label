@@ -1409,6 +1409,9 @@ const RestauranteSalao = () => {
   const [deletadasAbertas, setDeletadasAbertas] = useState(false);
   const [filtroDataDeletadas, setFiltroDataDeletadas] = useState(() => new Date().toISOString().slice(0, 10));
   const [comandaParaRestaurar, setComandaParaRestaurar] = useState(null);
+  const [itensParaRestaurar, setItensParaRestaurar] = useState([]);
+  const [carregandoItensRestaurar, setCarregandoItensRestaurar] = useState(false);
+  const [itensNaoEnviarRestaurar, setItensNaoEnviarRestaurar] = useState(() => new Set());
   const [busca, setBusca] = useState('');
   const [erroBusca, setErroBusca] = useState(false);
   const [filtroData, setFiltroData] = useState('');
@@ -1506,6 +1509,31 @@ const RestauranteSalao = () => {
     const interval = setInterval(carregar, 20000);
     return () => clearInterval(interval);
   }, [carregar]);
+
+  // Itens da comanda deletada só chegam via detalhe (a listagem de deletadas não traz
+  // itens) — carrega ao abrir o modal de restaurar, pra operador decidir item a item se
+  // volta pra cozinha/bar. Todo item nasce marcado "enviar" (ver decisão do usuário).
+  useEffect(() => {
+    if (!comandaParaRestaurar) {
+      setItensParaRestaurar([]);
+      setItensNaoEnviarRestaurar(new Set());
+      return;
+    }
+    setCarregandoItensRestaurar(true);
+    setItensNaoEnviarRestaurar(new Set());
+    getSalaoComandaDetalhe(comandaParaRestaurar.id)
+      .then((c) => setItensParaRestaurar(c.itens ?? []))
+      .catch(() => setItensParaRestaurar([]))
+      .finally(() => setCarregandoItensRestaurar(false));
+  }, [comandaParaRestaurar]);
+
+  const toggleItemNaoEnviarRestaurar = (itemId) => {
+    setItensNaoEnviarRestaurar((prev) => {
+      const novo = new Set(prev);
+      if (novo.has(itemId)) novo.delete(itemId); else novo.add(itemId);
+      return novo;
+    });
+  };
 
   // Busca livre — mesmo padrão de Cozinha/Bar/Produção: aceita tanto código de
   // barras/número de comanda exato (leitor) quanto texto livre (cliente, mesa, garçom).
@@ -1868,13 +1896,40 @@ const RestauranteSalao = () => {
           mensagem={`Cria uma comanda nova com os mesmos dados de #${comandaParaRestaurar.numero_comanda ?? comandaParaRestaurar.id}. Confirme sua senha pra continuar.`}
           confirmarLabel="Restaurar"
           onConfirmar={async (senha) => {
-            const nova = await restaurarComandaSalao(comandaParaRestaurar.id, senha);
+            const nova = await restaurarComandaSalao(comandaParaRestaurar.id, senha, Array.from(itensNaoEnviarRestaurar));
             setComandaParaRestaurar(null);
             await carregar();
             setComandaAtiva(nova.id);
           }}
           onFechar={() => setComandaParaRestaurar(null)}
-        />
+        >
+          <div className="mb-3">
+            <p className="text-xs font-bold text-[#18181B] dark:text-[#F4F4F5] mb-1.5">
+              Enviar pra cozinha/bar de novo?
+            </p>
+            {carregandoItensRestaurar && (
+              <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">Carregando itens...</p>
+            )}
+            {!carregandoItensRestaurar && itensParaRestaurar.length === 0 && (
+              <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">Essa comanda não tem itens.</p>
+            )}
+            <div className="space-y-1 max-h-40 overflow-y-auto">
+              {itensParaRestaurar.map((item) => (
+                <label key={item.id} className="flex items-center gap-2 text-xs text-[#18181B] dark:text-[#F4F4F5]">
+                  <input
+                    type="checkbox"
+                    checked={!itensNaoEnviarRestaurar.has(item.id)}
+                    onChange={() => toggleItemNaoEnviarRestaurar(item.id)}
+                  />
+                  <span className="flex-1 min-w-0 truncate">{item.quantity}x {item.products?.name ?? 'Produto'}</span>
+                  {itensNaoEnviarRestaurar.has(item.id) && (
+                    <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 flex-shrink-0">já foi feito</span>
+                  )}
+                </label>
+              ))}
+            </div>
+          </div>
+        </ConfirmarSenhaModal>
       )}
 
       {mesaParaAbrir !== undefined && (

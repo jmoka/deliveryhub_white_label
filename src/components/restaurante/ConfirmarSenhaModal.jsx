@@ -5,7 +5,7 @@ import Icon from '../AppIcon';
 // mesmo padrão de segurança do 2FA (reautenticar com signInWithPassword no backend
 // antes de executar). `onConfirmar(senha)` deve lançar erro com a mensagem do
 // backend (ex: "Senha incorreta.") pra aparecer aqui.
-const ConfirmarSenhaModal = ({ titulo, mensagem, confirmarLabel = 'Confirmar', onConfirmar, onFechar }) => {
+const ConfirmarSenhaModal = ({ titulo, mensagem, confirmarLabel = 'Confirmar', onConfirmar, onFechar, children }) => {
   const [senha, setSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [erro, setErro] = useState(null);
@@ -34,6 +34,8 @@ const ConfirmarSenhaModal = ({ titulo, mensagem, confirmarLabel = 'Confirmar', o
           <p className="text-sm font-bold text-[#18181B] dark:text-[#F4F4F5]">{titulo}</p>
         </div>
         {mensagem && <p className="text-xs text-[#71717A] dark:text-[#A1A1AA] mb-3">{mensagem}</p>}
+
+        {children}
 
         <label className="text-xs text-[#71717A] dark:text-[#A1A1AA]">Confirme sua senha de login</label>
         <div className="relative mt-1 mb-2">
