@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   getMeusProdutos, criarProduto, editarProduto, deletarProduto, toggleProduto,
   getMinhasCategorias, getCategoriasGlobais, criarCategoria, deletarCategoria, editarCategoria,
@@ -44,6 +44,7 @@ const TagBadge = ({ slug, tagsMap }) => {
 
 const RestauranteProdutos = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [produtos, setProdutos] = useState([]);
   const [categorias, setCategorias] = useState([]);
   const [categoriasGlobais, setCategoriasGlobais] = useState([]);
@@ -101,6 +102,16 @@ const RestauranteProdutos = () => {
   };
 
   useEffect(() => { carregar(); }, []);
+
+  // Veio da busca rápida da topbar (RestauranteHeader) — abre o produto
+  // direto no modal de edição e limpa o state pra não reabrir num refresh.
+  useEffect(() => {
+    const id = location.state?.editarProdutoId;
+    if (!id || loading) return;
+    const p = produtos.find((p) => p.id === id);
+    if (p) abrirEditar(p);
+    navigate(location.pathname, { replace: true, state: {} });
+  }, [loading, produtos]);
   // Impressora do produto roteia pedido de delivery pro KDS certo (Cozinha/Bar/pontos
   // de preparo) — não é exclusivo de Salão, então busca sempre, independente do módulo.
   useEffect(() => { listarImpressoras().then(setImpressoras).catch(() => {}); }, []);

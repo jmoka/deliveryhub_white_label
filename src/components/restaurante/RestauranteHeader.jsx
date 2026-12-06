@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import Icon from '../AppIcon';
@@ -15,6 +15,7 @@ import { usePendenciaCadastroEstabelecimento } from '../../hooks/usePendenciaCad
 import { usePontosPreparoLinks } from '../../hooks/usePontosPreparoLinks';
 import { useRestauranteFavoritos } from '../../hooks/useRestauranteFavoritos';
 import { getRestauranteNavLinks } from '../../config/restauranteNavLinks';
+import { getMeusProdutos } from '../../services/restauranteService';
 import AjudaContextual from '../AjudaContextual';
 
 // Header compartilhado de toda a área /restaurante/*. Substitui o header
@@ -67,6 +68,109 @@ const PlanoStatusDot = ({ planoStatus, onClick }) => {
       className="p-2 rounded-lg hover:bg-[#F4F4F5] dark:hover:bg-[#27272A] flex-shrink-0">
       <span className={`block w-2.5 h-2.5 rounded-full ${cor} ${planoStatus.bloqueado ? 'animate-pulse' : ''}`} />
     </button>
+  );
+};
+
+// Remove acento/caixa pra busca não depender de digitar exatamente igual ao
+// cadastro ("acai" encontra "Açaí").
+const normalizar = (s) => (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+// Busca rápida de produtos na topbar — carrega a lista completa (mesma rota
+// GET /produtos da tela de Produtos, que já filtra client-side) só na primeira
+// vez que o usuário abre a busca, e reusa o cache enquanto o header não remonta.
+const BuscaRapidaProdutos = () => {
+  const navigate = useNavigate();
+  const [aberto, setAberto] = useState(false);
+  const [texto, setTexto] = useState('');
+  const [cache, setCache] = useState(null);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState(null);
+  const ref = useRef(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    const onClickFora = (e) => { if (ref.current && !ref.current.contains(e.target)) setAberto(false); };
+    const onEsc = (e) => { if (e.key === 'Escape') setAberto(false); };
+    document.addEventListener('mousedown', onClickFora);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onClickFora);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, []);
+
+  const abrir = () => {
+    setAberto(true);
+    setTimeout(() => inputRef.current?.focus(), 0);
+    if (!cache && !carregando) {
+      setCarregando(true);
+      setErro(null);
+      getMeusProdutos()
+        .then((r) => setCache(r.produtos ?? []))
+        .catch((e) => { setCache([]); setErro(e.message ?? 'Erro ao carregar produtos'); })
+        .finally(() => setCarregando(false));
+    }
+  };
+
+  const selecionar = (p) => {
+    setAberto(false);
+    setTexto('');
+    navigate('/restaurante/produtos', { state: { editarProdutoId: p.id } });
+  };
+
+  // Qualquer palavra digitada, em qualquer ordem, precisa aparecer no nome
+  // (cada palavra é um AND — "x burger" acha "X-Burger", "burger x" também).
+  const palavras = normalizar(texto).trim().split(/\s+/).filter(Boolean);
+  const resultados = palavras.length && cache
+    ? cache.filter((p) => { const nome = normalizar(p.name); return palavras.every((w) => nome.includes(w)); }).slice(0, 8)
+    : [];
+
+  return (
+    <div ref={ref} className="relative">
+      <button onClick={abrir} title="Buscar produto"
+        className="p-2 rounded-lg hover:bg-[#F4F4F5] dark:hover:bg-[#27272A] text-[#27272A] dark:text-[#F4F4F5]">
+        <Icon name="Search" size={18} />
+      </button>
+      {aberto && (
+        <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-[#18181B] border border-[#E4E4E7] dark:border-[#3F3F46] rounded-lg shadow-lg z-50 overflow-hidden">
+          <div className="p-2 border-b border-[#E4E4E7] dark:border-[#3F3F46] flex items-center gap-2">
+            <Icon name="Search" size={15} className="text-[#71717A] dark:text-[#A1A1AA] flex-shrink-0" />
+            <input
+              ref={inputRef}
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              placeholder="Nome do produto..."
+              className="w-full bg-transparent text-sm outline-none text-[#18181B] dark:text-[#F4F4F5]"
+            />
+          </div>
+          <div className="max-h-72 overflow-y-auto">
+            {carregando && <p className="p-3 text-xs text-[#71717A] dark:text-[#A1A1AA]">Carregando produtos...</p>}
+            {!carregando && erro && (
+              <p className="p-3 text-xs text-red-600 dark:text-red-400">{erro}</p>
+            )}
+            {!carregando && !erro && palavras.length > 0 && resultados.length === 0 && (
+              <p className="p-3 text-xs text-[#71717A] dark:text-[#A1A1AA]">Nenhum produto encontrado.</p>
+            )}
+            {resultados.map((p) => (
+              <button key={p.id} onClick={() => selecionar(p)}
+                className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-[#F4F4F5] dark:hover:bg-[#27272A]">
+                {p.image_url
+                  ? <img src={p.image_url} alt="" className="w-8 h-8 rounded object-cover flex-shrink-0" />
+                  : <div className="w-8 h-8 rounded bg-[#F4F4F5] dark:bg-[#27272A] flex items-center justify-center flex-shrink-0"><Icon name="Package" size={14} className="text-[#A1A1AA]" /></div>}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-[#18181B] dark:text-[#F4F4F5] truncate">{p.name}</span>
+                  <span className="block text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                    {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(p.price ?? 0)}
+                    {' · '}{p.quantidade_estoque ?? 0} em estoque
+                    {!p.is_active && ' · inativo'}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -149,6 +253,7 @@ const RestauranteHeader = ({ active, title, subtitle, onRefresh, ajudaCategoria 
 
         <div className="flex items-center gap-2 flex-shrink-0">
           <PlanoStatusDot planoStatus={planoStatus} onClick={() => navigate('/restaurante/plano')} />
+          <BuscaRapidaProdutos />
           {onRefresh && (
             <button onClick={handleRefresh} disabled={atualizando} title="Atualizar dados"
               className="p-2 rounded-lg hover:bg-[#F4F4F5] dark:hover:bg-[#27272A] text-[#27272A] dark:text-[#F4F4F5] disabled:opacity-50">
