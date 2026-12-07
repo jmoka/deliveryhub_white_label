@@ -486,7 +486,9 @@ const PagamentoParcial = ({ comanda, onRegistrado, podePagamentoParcial, faltaPa
   // lançar pagamento fica disponível até isso zerar, não só o saldo dos itens, senão
   // esconde a possibilidade de cobrar a gorjeta assim que os produtos já foram pagos.
   const faltaPagarEfetivo = faltaPagar ?? saldo;
-  const subtotalItensComanda = (comanda.itens ?? []).reduce((acc, i) => acc + i.quantity * i.unit_price, 0);
+  // Cortesia (marcada pelo estabelecimento) não entra no que o cliente deve — garçom não
+  // marca, mas o item pode já estar marcado quando ele abre a comanda.
+  const subtotalItensComanda = (comanda.itens ?? []).filter((i) => !i.cortesia).reduce((acc, i) => acc + i.quantity * i.unit_price, 0);
   const taxaCartaoPagaComanda = (comanda.pagamentos ?? []).reduce((acc, p) => acc + (p.taxa_cartao_valor || 0), 0);
   // Antes do caixa confirmar (gorjeta_valor só é setado no fechamento), mostra a
   // sugestão calculada (gorjeta_sugestao) como estimativa — mesma lógica que o
@@ -934,7 +936,7 @@ const ComandaDetalhe = ({ comandaId, onVoltar, podePagamentoParcial, podePularCo
 
   if (!comanda) return <div className="p-6 text-sm text-[#71717A] dark:text-[#A1A1AA]">Carregando...</div>;
 
-  const total = (comanda.itens ?? []).reduce((acc, i) => acc + i.quantity * i.unit_price, 0);
+  const total = (comanda.itens ?? []).filter((i) => !i.cortesia).reduce((acc, i) => acc + i.quantity * i.unit_price, 0);
   const temPendente = (comanda.itens ?? []).some((i) => i.status === 'pendente');
   const temEntregaPendente = (comanda.itens ?? []).some((i) => i.status === 'pronto' && !i.entregue_garcom);
   const fechada = comanda.status === 'fechada_garcom';

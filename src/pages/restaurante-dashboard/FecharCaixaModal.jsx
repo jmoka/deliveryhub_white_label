@@ -544,6 +544,23 @@ const DestinacaoView = ({
         <Row label="Total faturamento (dinheiro + digital)" value={fmt(totalFaturamento)} bold accent />
       </div>
 
+      {/* Cortesias — não entram no faturamento acima, só pra conferência de quanto foi dado de brinde */}
+      {(r.total_cortesias ?? 0) > 0 && (
+        <div className="bg-[#FAFAFA] dark:bg-[#18181B] rounded-xl px-4 py-3 mb-3">
+          <Row label="🎁 Cortesias (não cobradas)" value={fmt(r.total_cortesias)} />
+          {(r.cortesias_itens ?? []).length > 0 && (
+            <div className="mt-2 pt-2 border-t border-[#E4E4E7] dark:border-[#3F3F46] space-y-1 max-h-32 overflow-y-auto">
+              {r.cortesias_itens.map((it, i) => (
+                <div key={i} className="flex justify-between gap-2 text-xs">
+                  <span className="text-[#71717A] dark:text-[#A1A1AA] truncate">{it.quantity}x {it.nome}</span>
+                  <span className="font-semibold text-[#18181B] dark:text-[#F4F4F5] flex-shrink-0">{fmt(it.valor)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Contagem do operador */}
       <div className="mb-3">
         <label className="block text-xs font-semibold text-[#18181B] dark:text-[#F4F4F5] mb-1.5">

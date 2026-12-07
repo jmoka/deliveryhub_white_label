@@ -52,6 +52,8 @@ const buildPrint = (dados, nome, label, caixa, taxaPagbank, historico, de, ate, 
 
   const fluxoRows = (dados.fluxo_caixa ?? []).map((f) => `<tr><td>${fmtDate(f.criado_em)}</td><td>#${f.order_id}</td><td>${esc(PAYMENT_LABELS[f.forma_pagamento] ?? f.forma_pagamento)}</td><td>${esc(ORIGEM_LABELS[f.origem] ?? f.origem)}</td><td class="right bold green">${fmt(f.valor)}</td><td class="right">${f.troco > 0 ? fmt(f.troco) : '—'}</td></tr>`).join('');
 
+  const cortesiaRows = (r.cortesias_itens ?? []).slice().sort((a, b) => new Date(b.criado_em) - new Date(a.criado_em)).map((it) => `<tr><td>${fmtDate(it.criado_em)}</td><td>${it.quantity}x ${esc(it.nome)}</td><td>${esc(it.mesa ?? it.cliente_nome ?? `#${it.numero_comanda ?? it.order_id}`)}</td><td class="right bold">${fmt(it.valor)}</td></tr>`).join('');
+
   const pedidosRows = pedidos.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).map((p) => {
     const itens = esc((p.itens ?? []).map((i) => `${i.quantity}x ${i.product_name}`).join(', ') || '—');
     return `<tr><td>#${p.id}</td><td>${fmtDate(p.created_at)}</td><td>${esc(p.customers?.name ?? '—')}</td><td>${esc(CANAL_LABELS[p.canal] ?? p.canal ?? '—')}</td><td class="${p.status === 'canceled' ? 'red' : 'green'}">${esc(STATUS_LABELS[p.status] ?? p.status)}</td><td>${itens}</td><td class="right bold">${fmt(p.total)}</td></tr>`;
@@ -147,6 +149,9 @@ ${historicoHtml}
 
 <h2>Fluxo de Caixa Detalhado (${(dados.fluxo_caixa ?? []).length})</h2>
 <table><tr><th>Hora</th><th>Pedido</th><th>Forma</th><th>Origem</th><th class="right">Valor</th><th class="right">Troco</th></tr>${fluxoRows || '<tr><td colspan="6">Sem movimento no período.</td></tr>'}</table>
+
+<h2>🎁 Cortesias — itens não cobrados (${(r.cortesias_itens ?? []).length}) — total ${fmt(r.total_cortesias)}</h2>
+<table><tr><th>Hora</th><th>Item</th><th>Comanda</th><th class="right">Valor</th></tr>${cortesiaRows || '<tr><td colspan="4">Nenhuma cortesia no período.</td></tr>'}</table>
 
 <h2>Todos os Pedidos (${pedidos.length})</h2>
 <table><tr><th>Pedido</th><th>Data/Hora</th><th>Cliente</th><th>Canal</th><th>Status</th><th>Itens</th><th class="right">Total</th></tr>${pedidosRows || '<tr><td colspan="7">Nenhum pedido no período.</td></tr>'}</table>
@@ -362,7 +367,7 @@ const RestauranteFinanceiro = () => {
             </div>
 
             <div className="flex gap-1 bg-[#F4F4F5] dark:bg-[#3F3F46] p-1 rounded-xl w-full sm:w-fit overflow-x-auto scrollbar-none">
-              {[{ id: 'resumo', label: 'Entradas' }, { id: 'canais', label: 'Canais' }, { id: 'saidas', label: `Sangrias (${(dados.saidas ?? []).length})` }, { id: 'entradas', label: `Adições (${(dados.entradas ?? []).length})` }, { id: 'pedidos', label: `Pedidos (${dados.pedidos?.length ?? 0})` }].map((a) => (
+              {[{ id: 'resumo', label: 'Entradas' }, { id: 'canais', label: 'Canais' }, { id: 'saidas', label: `Sangrias (${(dados.saidas ?? []).length})` }, { id: 'entradas', label: `Adições (${(dados.entradas ?? []).length})` }, { id: 'pedidos', label: `Pedidos (${dados.pedidos?.length ?? 0})` }, { id: 'cortesias', label: `🎁 Cortesias (${(r.cortesias_itens ?? []).length})` }].map((a) => (
                 <button key={a.id} onClick={() => setAbaAtiva(a.id)}
                   className={`shrink-0 whitespace-nowrap px-4 py-2 text-xs font-bold rounded-lg transition-colors ${abaAtiva === a.id ? 'bg-white dark:bg-[#27272A] text-[#18181B] dark:text-[#F4F4F5] shadow-sm' : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#27272A] dark:hover:text-[#F4F4F5]'}`}>
                   {a.label}
@@ -467,6 +472,28 @@ const RestauranteFinanceiro = () => {
                         ))}
                       </div>
                       <div className="px-5 py-3 bg-[#FAFAFA] dark:bg-[#18181B] border-t border-[#E4E4E7] dark:border-[#3F3F46] flex justify-between"><span className="text-sm text-[#71717A] dark:text-[#A1A1AA]">{dados.pedidos.length} pedidos · {r.cancelados} cancelados</span><span className="text-sm font-black text-green-700 dark:text-green-400">{fmt(r.total_vendas)} faturados</span></div>
+                    </div>
+                  )}
+              </div>
+            )}
+
+            {abaAtiva === 'cortesias' && (
+              <div className="bg-white dark:bg-[#27272A] rounded-2xl border border-[#E4E4E7] dark:border-[#3F3F46] overflow-hidden">
+                {(r.cortesias_itens ?? []).length === 0
+                  ? <p className="text-sm text-[#71717A] dark:text-[#A1A1AA] text-center py-10">Nenhuma cortesia dada no período.</p>
+                  : (
+                    <div>
+                      <div className="px-5 py-3 bg-[#FAFAFA] dark:bg-[#18181B] border-b border-[#F4F4F5] dark:border-[#3F3F46] grid grid-cols-3 text-xs font-bold text-[#71717A] dark:text-[#A1A1AA] uppercase tracking-widest"><span>Item</span><span>Comanda</span><span className="text-right">Valor</span></div>
+                      <div className="divide-y divide-[#F4F4F5] dark:divide-[#3F3F46] max-h-[500px] overflow-y-auto">
+                        {r.cortesias_itens.slice().sort((a, b) => new Date(b.criado_em) - new Date(a.criado_em)).map((it, i) => (
+                          <div key={i} className="px-5 py-3 grid grid-cols-3 items-center gap-2 hover:bg-[#FAFAFA] dark:hover:bg-[#18181B]">
+                            <div><p className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5] truncate">{it.quantity}x {it.nome}</p><p className="text-[10px] text-[#71717A] dark:text-[#A1A1AA]">{fmtDate(it.criado_em)}</p></div>
+                            <p className="text-xs text-[#71717A] dark:text-[#A1A1AA] truncate">{it.mesa ?? it.cliente_nome ?? `#${it.numero_comanda ?? it.order_id}`}</p>
+                            <p className="text-sm font-bold text-amber-700 dark:text-amber-400 text-right">{fmt(it.valor)}</p>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="px-5 py-3 bg-amber-50 dark:bg-amber-950/40 border-t border-amber-100 dark:border-amber-800 flex justify-between"><span className="text-sm font-bold text-amber-700 dark:text-amber-400">{r.cortesias_itens.length} item(ns) não cobrado(s)</span><span className="text-sm font-black text-amber-700 dark:text-amber-400">{fmt(r.total_cortesias)}</span></div>
                     </div>
                   )}
               </div>

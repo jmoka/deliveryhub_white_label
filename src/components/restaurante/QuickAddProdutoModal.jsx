@@ -6,10 +6,13 @@ const fmt = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency:
 // Modal de quantidade/observação ao clicar num produto — usado tanto pelo picker da
 // comanda quanto pela venda balcão, pra ficarem sempre idênticos. Checkbox de "não
 // enviar pra cozinha" é opcional, controlado pela prop `permitirNaoEnviarCozinha`.
-const QuickAddProdutoModal = ({ produto, onFechar, onConfirmar, permitirNaoEnviarCozinha = false }) => {
+// Checkbox de "cortesia" é opcional do mesmo jeito, controlado por `permitirCortesia` —
+// só as telas do estabelecimento passam essa prop; o garçom nunca vê essa opção.
+const QuickAddProdutoModal = ({ produto, onFechar, onConfirmar, permitirNaoEnviarCozinha = false, permitirCortesia = false }) => {
   const [quantidade, setQuantidade] = useState(1);
   const [observacao, setObservacao] = useState('');
   const [naoEnviarCozinha, setNaoEnviarCozinha] = useState(false);
+  const [cortesia, setCortesia] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
   const confirmar = async () => {
@@ -20,6 +23,7 @@ const QuickAddProdutoModal = ({ produto, onFechar, onConfirmar, permitirNaoEnvia
         quantity: quantidade,
         observacao: observacao.trim() || undefined,
         ...(permitirNaoEnviarCozinha ? { nao_enviar_cozinha: naoEnviarCozinha || undefined } : {}),
+        ...(permitirCortesia ? { cortesia: cortesia || undefined } : {}),
       });
     } finally {
       setSalvando(false);
@@ -67,10 +71,18 @@ const QuickAddProdutoModal = ({ produto, onFechar, onConfirmar, permitirNaoEnvia
           className="w-full border border-[#E4E4E7] dark:border-[#3F3F46] bg-white dark:bg-[#18181B] text-[#18181B] dark:text-[#F4F4F5] rounded-xl px-3 py-2 text-sm mt-1 mb-3 resize-none" />
 
         {permitirNaoEnviarCozinha && (
-          <label className="flex items-center gap-2 mb-4 cursor-pointer">
+          <label className="flex items-center gap-2 mb-2 cursor-pointer">
             <input type="checkbox" checked={naoEnviarCozinha} onChange={(e) => setNaoEnviarCozinha(e.target.checked)}
               className="w-4 h-4 accent-[#FF441F] flex-shrink-0" />
             <span className="text-xs text-[#71717A] dark:text-[#A1A1AA]">Não enviar para a cozinha (item já foi feito)</span>
+          </label>
+        )}
+
+        {permitirCortesia && (
+          <label className="flex items-center gap-2 mb-4 cursor-pointer">
+            <input type="checkbox" checked={cortesia} onChange={(e) => setCortesia(e.target.checked)}
+              className="w-4 h-4 accent-[#FF441F] flex-shrink-0" />
+            <span className="text-xs text-[#71717A] dark:text-[#A1A1AA]">🎁 Cortesia (não cobra do cliente)</span>
           </label>
         )}
 

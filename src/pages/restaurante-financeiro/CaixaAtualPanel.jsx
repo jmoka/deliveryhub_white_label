@@ -301,7 +301,29 @@ const CaixaAtualPanel = ({ caixa, taxaPagbank, onRefresh, restauranteNome, onFec
         <Kpi icon="ArrowDownLeft" label="Sangrias / Saídas"    value={fmt(r.total_saidas)}     color="red"   sub={`${saidas.length} registros`} />
         <Kpi icon="Scale" label="Saldo (Adições − Sangrias)" value={fmt((r.total_entradas ?? 0) - (r.total_saidas ?? 0))}
           color={(r.total_entradas ?? 0) - (r.total_saidas ?? 0) >= 0 ? 'green' : 'red'} sub="movimentos manuais" />
+        {(r.total_cortesias ?? 0) > 0 && (
+          <Kpi icon="Gift" label="🎁 Cortesias" value={fmt(r.total_cortesias)} color="amber"
+            sub={`${(r.cortesias_itens ?? []).length} item(ns) não cobrado(s)`} />
+        )}
       </div>
+
+      {/* Itens dados de cortesia — não entram em total_vendas/caixa, só pra conferência */}
+      {(r.cortesias_itens ?? []).length > 0 && (
+        <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl p-3 mb-3">
+          <p className="text-xs font-black text-amber-700 dark:text-amber-400 uppercase tracking-widest mb-2">🎁 Itens cortesia (não cobrados)</p>
+          <div className="space-y-1 max-h-40 overflow-y-auto">
+            {r.cortesias_itens.map((it, idx) => (
+              <div key={idx} className="flex justify-between items-center text-xs gap-2">
+                <span className="text-[#18181B] dark:text-[#F4F4F5] truncate">
+                  {it.quantity}x {it.nome}
+                  <span className="text-[#71717A] dark:text-[#A1A1AA]"> — {it.mesa ?? it.cliente_nome ?? `Comanda #${it.numero_comanda ?? it.order_id}`}</span>
+                </span>
+                <span className="text-amber-700 dark:text-amber-400 font-bold flex-shrink-0">{fmt(it.valor)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Vendas por método — cash/pix aqui mostram o caixa de fato (valor recebido do
           cliente / líquido de troco via Pix), não o valor da venda. */}

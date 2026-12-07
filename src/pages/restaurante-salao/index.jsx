@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   getGarconsOnline, getSalaoMesas, getSalaoComandas, getSalaoComandaDetalhe, getSalaoComandasFechadasHoje,
   aplicarDescontoComanda, aplicarAcrescimoComanda, cancelarComandaSalao, cancelarComandaComSenhaSalao, restaurarComandaSalao, pagarComandaSalao,
-  adicionarItensComandaSalao, enviarItensComandaSalao, editarItemComandaSalao, incluirMaisUnidadeItemSalao, removerItemComandaSalao, transferirGarcomComanda, getSugestaoGorjeta,
+  adicionarItensComandaSalao, enviarItensComandaSalao, editarItemComandaSalao, incluirMaisUnidadeItemSalao, removerItemComandaSalao, transferirGarcomComanda, getSugestaoGorjeta, marcarItemCortesiaSalao,
   listarGarcons, getMeusProdutos, getMeusCombos, registrarPagamentoParcialSalao, transferirComandaSalao,
   editarPagamentoParcialSalao, removerPagamentoParcialSalao, alterarTrocoPixComandaSalao, reabrirComandaSalao,
   abrirComandaSalao, bloquearMesaSalao, desbloquearMesaSalao, imprimirConferenciaSalao, getConfig,
@@ -116,7 +116,7 @@ const AbrirComandaModal = ({ mesa, onFechar, onAberta }) => {
 
 // Picker de produto com busca + filtro por categoria — mesmo padrão do garçom
 // (garcom-portal), reaproveitado aqui pro estabelecimento incluir item na comanda.
-const ProdutoPickerModal = ({ produtos, onFechar, onAdicionado, permitirNaoEnviarCozinha = false }) => {
+const ProdutoPickerModal = ({ produtos, onFechar, onAdicionado, permitirNaoEnviarCozinha = false, permitirCortesia = false }) => {
   const [busca, setBusca] = useState('');
   const [categoria, setCategoria] = useState('todas');
   const [produtoAtivo, setProdutoAtivo] = useState(null);
@@ -199,6 +199,7 @@ const ProdutoPickerModal = ({ produtos, onFechar, onAdicionado, permitirNaoEnvia
           onFechar={() => setProdutoAtivo(null)}
           onConfirmar={async (item) => { await onAdicionado(item); setProdutoAtivo(null); }}
           permitirNaoEnviarCozinha={permitirNaoEnviarCozinha}
+          permitirCortesia={permitirCortesia}
         />
       )}
     </div>
@@ -586,6 +587,14 @@ const ComandaModal = ({ comandaId, mesas, comandas, onFechar, onMudou }) => {
   // pra fechar/pagar (ver temEntregaPendente).
   const confirmarEntregaItem = (item) => acao(() => confirmarEntregaItemSalao(comandaId, item.id));
 
+  // Cortesia: só o estabelecimento vê esse botão (esta tela não é acessada pelo garçom —
+  // app dele usa garcomService.js, outra API). Confirma antes de marcar, sem confirmar
+  // pra desmarcar (corrigir engano rápido não precisa de fricção extra).
+  const alternarCortesia = (item) => {
+    if (!item.cortesia && !window.confirm(`Marcar ${item.products?.name} como cortesia? O valor não será cobrado do cliente.`)) return;
+    acao(() => marcarItemCortesiaSalao(comandaId, item.id, !item.cortesia));
+  };
+
   const abrirEdicaoObservacao = (item) => {
     setObservacaoEditandoId(item.id);
     setObservacaoInput(item.observacao ?? '');
@@ -608,11 +617,15 @@ const ComandaModal = ({ comandaId, mesas, comandas, onFechar, onMudou }) => {
       </div>
       <div className="flex items-center justify-between gap-2 mt-1 pl-11">
         <p className="text-sm text-[#71717A] dark:text-[#A1A1AA]">
-          {fmt(item.quantity * item.unit_price)}
+          {item.cortesia ? <span className="font-bold text-emerald-600 dark:text-emerald-400">🎁 Cortesia</span> : fmt(item.quantity * item.unit_price)}
           {item.combo_nome && !ocultarComboLabel && <span className="text-[#FF441F]"> · combo: {item.combo_nome}</span>}
         </p>
         {['aberta', 'fechada_garcom'].includes(comanda.status) && (
           <div className="flex items-center gap-1.5 flex-shrink-0">
+            <button onClick={() => alternarCortesia(item)} title={item.cortesia ? 'Desmarcar cortesia' : 'Marcar como cortesia'}
+              className={`w-7 h-7 rounded-md border flex items-center justify-center ${item.cortesia ? 'border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40' : 'border-[#E4E4E7] dark:border-[#3F3F46] text-[#71717A] dark:text-[#A1A1AA]'}`}>
+              🎁
+            </button>
             <button onClick={() => abrirEdicaoObservacao(item)} title="Editar observação" className="w-7 h-7 rounded-md border border-[#E4E4E7] dark:border-[#3F3F46] text-[#71717A] dark:text-[#A1A1AA] flex items-center justify-center">
               <Icon name="MessageSquare" size={13} />
             </button>
@@ -775,7 +788,7 @@ const ComandaModal = ({ comandaId, mesas, comandas, onFechar, onMudou }) => {
   // Gorjeta paga direto pro garçom (pix/dinheiro, por fora) não entra no valor cobrado
   // pela comanda — só a opção "na comanda" cobra junto no fechamento.
   const gorjetaCobrancaComanda = formaGorjetaAtiva === 'comanda' ? gorjetaEfetiva : 0;
-  const subtotal = (comanda.itens ?? []).reduce((acc, i) => acc + i.quantity * i.unit_price, 0);
+  const subtotal = (comanda.itens ?? []).filter((i) => !i.cortesia).reduce((acc, i) => acc + i.quantity * i.unit_price, 0);
   const totalFinal = subtotal - Number(descontoInput || 0) + Number(acrescimoInput || 0);
   const saldoDevedor = comanda.saldo?.saldo ?? totalFinal;
   // "Total geral" é o valor cheio da conta (produtos + gorjeta), constante — não encolhe
@@ -1059,6 +1072,7 @@ const ComandaModal = ({ comandaId, mesas, comandas, onFechar, onMudou }) => {
             onFechar={() => setMostrarPicker(false)}
             onAdicionado={async (item) => { await incluirItem(item); setMostrarPicker(false); }}
             permitirNaoEnviarCozinha={!comanda.is_venda_balcao}
+            permitirCortesia
           />
         )}
 

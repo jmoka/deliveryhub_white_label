@@ -203,8 +203,20 @@ const HistoricoCaixasPanel = ({ historico = [] }) => {
                               <Row label="Total vendas"  value={fmt(r.total_vendas)} />
                               {(r.total_entradas ?? 0) > 0 && <Row label="Adições"       value={fmt(r.total_entradas)} />}
                               <Row label="Saídas"        value={`- ${fmt(r.total_saidas)}`} />
+                              {(r.total_cortesias ?? 0) > 0 && <Row label="🎁 Cortesias (não cobradas)" value={fmt(r.total_cortesias)} />}
                               <Row label="Saldo"         value={fmt(r.saldo)} bold accent />
                             </div>
+                            {(r.cortesias_itens ?? []).length > 0 && (
+                              <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl p-3 mt-2 max-h-32 overflow-y-auto">
+                                <p className="text-[10px] font-black uppercase tracking-widest mb-1.5 text-amber-700 dark:text-amber-400">🎁 Itens cortesia</p>
+                                {r.cortesias_itens.map((it, i) => (
+                                  <div key={i} className="flex justify-between gap-2 text-xs py-0.5">
+                                    <span className="text-[#18181B] dark:text-[#F4F4F5] truncate">{it.quantity}x {it.nome}</span>
+                                    <span className="text-amber-700 dark:text-amber-400 font-bold flex-shrink-0">{fmt(it.valor)}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                             {dc?.dinheiro_contado !== undefined && (
                               <div className={`rounded-xl p-3 mt-2 border ${dif < 0 ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800' : dif > 0 ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800' : 'bg-green-50 dark:bg-green-950/40 border-green-200 dark:border-green-800'}`}>
                                 <p className="text-[10px] font-black uppercase tracking-widest mb-1.5 text-[#71717A] dark:text-[#A1A1AA]">Conferência</p>

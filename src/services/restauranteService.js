@@ -558,6 +558,8 @@ export const removerItemComandaSalao = (id, itemId) =>
   apiFetch(`/salao/comandas/${id}/itens/${itemId}`, { method: 'DELETE' });
 export const confirmarEntregaItemSalao = (id, itemId) =>
   apiFetch(`/salao/comandas/${id}/itens/${itemId}/entregar`, { method: 'PATCH' });
+export const marcarItemCortesiaSalao = (id, itemId, cortesia) =>
+  apiFetch(`/salao/comandas/${id}/itens/${itemId}/cortesia`, { method: 'PATCH', body: JSON.stringify({ cortesia }) });
 export const transferirGarcomComanda = (id, garcom_id) =>
   apiFetch(`/salao/comandas/${id}/transferir-garcom`, { method: 'PATCH', body: JSON.stringify({ garcom_id }) });
 export const registrarPagamentoParcialSalao = (id, valor, forma_pagamento, valor_recebido, troco_via_pix, gorjeta_estimada_incluida, troco_do_garcom, taxa_cartao_nao_paga) =>

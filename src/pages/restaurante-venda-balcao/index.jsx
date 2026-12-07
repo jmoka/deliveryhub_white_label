@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   getSalaoComandaDetalhe, getMeusProdutos, getMeusCombos, abrirVendaBalcao,
-  adicionarItensComandaSalao, editarItemComandaSalao, removerItemComandaSalao,
+  adicionarItensComandaSalao, editarItemComandaSalao, removerItemComandaSalao, marcarItemCortesiaSalao,
   aplicarDescontoComanda, aplicarAcrescimoComanda, cancelarComandaSalao, cancelarComandaComSenhaSalao, pagarComandaSalao,
   registrarPagamentoParcialSalao, alterarTrocoPixComandaSalao, removerPagamentoParcialSalao,
   editarClienteComandaSalao, buscarClientePorTelefoneSalao, getConfig,
@@ -182,6 +182,13 @@ const RestauranteVendaBalcao = () => {
 
   const removerItem = (item) => acao(() => removerItemComandaSalao(comandaId, item.id));
 
+  // Cortesia: tela só acessível ao estabelecimento (venda balcão não existe no app do
+  // garçom). Sem confirm() — mesmo padrão sem fricção de removerItem nesta tela (POS de
+  // balcão precisa ser rápido); desmarcar é só clicar de novo.
+  const alternarCortesia = (item) => {
+    acao(() => marcarItemCortesiaSalao(comandaId, item.id, !item.cortesia));
+  };
+
   const aplicarDesconto = () => acao(() => aplicarDescontoComanda(comandaId, Number(descontoInput || 0)));
   const aplicarAcrescimo = () => acao(() => aplicarAcrescimoComanda(comandaId, Number(acrescimoInput || 0)));
 
@@ -308,7 +315,7 @@ const RestauranteVendaBalcao = () => {
     );
   }
 
-  const subtotal = (comanda.itens ?? []).reduce((acc, i) => acc + i.quantity * i.unit_price, 0);
+  const subtotal = (comanda.itens ?? []).filter((i) => !i.cortesia).reduce((acc, i) => acc + i.quantity * i.unit_price, 0);
   const totalFinal = subtotal - Number(descontoInput || 0) + Number(acrescimoInput || 0);
   const saldo = comanda.saldo?.saldo ?? totalFinal;
   const taxaCartaoValorFinal = isCartao(forma) ? parseFloat((saldo * (taxaCartaoPercentual / 100)).toFixed(2)) : 0;
@@ -442,7 +449,9 @@ const RestauranteVendaBalcao = () => {
                     <div key={item.id} className="flex justify-between items-center text-sm gap-2">
                       <span className="truncate min-w-0">{item.quantity}x {item.products?.name}</span>
                       <div className="flex items-center gap-1.5 flex-shrink-0">
-                        <span>{fmt(item.quantity * item.unit_price)}</span>
+                        <span>{item.cortesia ? <span className="font-bold text-emerald-600 dark:text-emerald-400">🎁</span> : fmt(item.quantity * item.unit_price)}</span>
+                        <button onClick={() => alternarCortesia(item)} title={item.cortesia ? 'Desmarcar cortesia' : 'Marcar como cortesia'} disabled={salvando}
+                          className={`w-5 h-5 rounded-md border flex items-center justify-center disabled:opacity-40 text-[10px] ${item.cortesia ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40' : 'border-[#E4E4E7] dark:border-[#3F3F46]'}`}>🎁</button>
                         <button onClick={() => alterarQuantidade(item, -1)} disabled={salvando} className="w-5 h-5 rounded-md border border-[#E4E4E7] dark:border-[#3F3F46] text-xs font-bold text-[#27272A] dark:text-[#F4F4F5] flex items-center justify-center disabled:opacity-40">−</button>
                         <button onClick={() => alterarQuantidade(item, 1)} disabled={salvando} className="w-5 h-5 rounded-md border border-[#E4E4E7] dark:border-[#3F3F46] text-xs font-bold text-[#27272A] dark:text-[#F4F4F5] flex items-center justify-center disabled:opacity-40">+</button>
                         <button onClick={() => removerItem(item)} disabled={salvando} className="w-5 h-5 rounded-md border border-red-200 dark:border-red-800 text-red-500 dark:text-red-400 flex items-center justify-center disabled:opacity-40">
@@ -457,7 +466,9 @@ const RestauranteVendaBalcao = () => {
               <div key={grupo.item.id} className="flex justify-between items-center text-sm gap-2">
                 <span className="truncate min-w-0">{grupo.item.quantity}x {grupo.item.products?.name}</span>
                 <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <span>{fmt(grupo.item.quantity * grupo.item.unit_price)}</span>
+                  <span>{grupo.item.cortesia ? <span className="font-bold text-emerald-600 dark:text-emerald-400">🎁</span> : fmt(grupo.item.quantity * grupo.item.unit_price)}</span>
+                  <button onClick={() => alternarCortesia(grupo.item)} title={grupo.item.cortesia ? 'Desmarcar cortesia' : 'Marcar como cortesia'} disabled={salvando}
+                    className={`w-5 h-5 rounded-md border flex items-center justify-center disabled:opacity-40 text-[10px] ${grupo.item.cortesia ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40' : 'border-[#E4E4E7] dark:border-[#3F3F46]'}`}>🎁</button>
                   <button onClick={() => alterarQuantidade(grupo.item, -1)} disabled={salvando} className="w-5 h-5 rounded-md border border-[#E4E4E7] dark:border-[#3F3F46] text-xs font-bold text-[#27272A] dark:text-[#F4F4F5] flex items-center justify-center disabled:opacity-40">−</button>
                   <button onClick={() => alterarQuantidade(grupo.item, 1)} disabled={salvando} className="w-5 h-5 rounded-md border border-[#E4E4E7] dark:border-[#3F3F46] text-xs font-bold text-[#27272A] dark:text-[#F4F4F5] flex items-center justify-center disabled:opacity-40">+</button>
                   <button onClick={() => removerItem(grupo.item)} disabled={salvando} className="w-5 h-5 rounded-md border border-red-200 dark:border-red-800 text-red-500 dark:text-red-400 flex items-center justify-center disabled:opacity-40">
@@ -599,6 +610,7 @@ const RestauranteVendaBalcao = () => {
           onFechar={() => setProdutoAtivo(null)}
           onConfirmar={async (item) => { await adicionar(item); setProdutoAtivo(null); }}
           permitirNaoEnviarCozinha
+          permitirCortesia
         />
       )}
 
