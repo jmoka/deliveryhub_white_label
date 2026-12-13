@@ -10,8 +10,11 @@ import { printReciboMovimentoCaixa } from '../../utils/printComanda';
 
 const fmt = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v ?? 0);
 const fmtHora = (d) => d ? new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—';
-const MEIO_LABELS = { dinheiro: 'Dinheiro', pix: 'PIX', transferencia: 'Transferência', cartao: 'Cartão' };
-const PL = { cash: 'Dinheiro', pix: 'PIX', credit_card: 'Cartão Crédito', debit_card: 'Cartão Débito' };
+const MEIO_LABELS = { dinheiro: 'Dinheiro', pix: 'PIX', transferencia: 'Transferência', cartao: 'Cartão', credito: 'Cartão Crédito', debito: 'Cartão Débito' };
+const PL = { cash: 'Dinheiro', pix: 'PIX', credit_card: 'Cartão Crédito', debit_card: 'Cartão Débito', taxa_cartao: 'Taxa Cartão' };
+// Bucket por_pagamento → meio de sangria/adição que afeta ele, pro líquido do card. taxa_cartao
+// não tem meio próprio (não é dinheiro guardado, é desconto já aplicado na venda) — sem entrada aqui.
+const BUCKET_PARA_MEIO = { cash: 'dinheiro', pix: 'pix', credit_card: 'credito', debit_card: 'debito' };
 
 const Kpi = ({ icon, label, value, sub, color = 'gray' }) => {
   const colors = {
@@ -70,8 +73,9 @@ const MovimentoModal = ({ tipo, onSalvar, onCancelar, salvando }) => {
               className="mx-2 sm:mx-0 w-full border border-[#E4E4E7] dark:border-[#3F3F46] bg-white dark:bg-[#18181B] text-[#18181B] dark:text-[#F4F4F5] rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#FF441F]">
               <option value="dinheiro">Dinheiro</option>
               <option value="pix">PIX</option>
+              <option value="credito">Cartão Crédito</option>
+              <option value="debito">Cartão Débito</option>
               <option value="transferencia">Transferência</option>
-              <option value="cartao">Cartão</option>
             </select>
           </div>
         </div>
@@ -103,6 +107,7 @@ const CaixaAtualPanel = ({ caixa, taxaPagbank, onRefresh, restauranteNome, onFec
   const [excluindoComandas, setExcluindoComandas] = useState(false);
   const [cancelandoPedidoId, setCancelandoPedidoId] = useState(null);
   const [encerrandoTurnoId, setEncerrandoTurnoId] = useState(null);
+  const [detalheAberto, setDetalheAberto] = useState(null); // chave do bucket (cash/pix/credit_card/...) com detalhe expandido, ou null
 
   if (!caixa?.aberto) return null;
 
@@ -326,7 +331,9 @@ const CaixaAtualPanel = ({ caixa, taxaPagbank, onRefresh, restauranteNome, onFec
       )}
 
       {/* Vendas por método — cash/pix aqui mostram o caixa de fato (valor recebido do
-          cliente / líquido de troco via Pix), não o valor da venda. */}
+          cliente / líquido de troco via Pix), não o valor da venda. Líquido desconta
+          sangria e soma adição manual lançada com esse meio (ver ajuste_por_meio no
+          backend) — bruto continua mostrando só a venda, sem misturar os dois. */}
       {Object.keys(por).length > 0 && (
         <div className="bg-[#FAFAFA] dark:bg-[#18181B] rounded-xl p-3 mb-3">
           <p className="text-xs font-black text-[#A1A1AA] uppercase tracking-widest mb-2">Vendas por método de pagamento</p>
@@ -338,12 +345,54 @@ const CaixaAtualPanel = ({ caixa, taxaPagbank, onRefresh, restauranteNome, onFec
               const valorExibido = k === 'cash' ? v - (r.pix_calculado ?? 0)
                 : k === 'pix' ? v + (r.pix_calculado ?? 0)
                 : v;
+              const meio = BUCKET_PARA_MEIO[k];
+              const ajuste = meio ? (r.ajuste_por_meio?.[meio] ?? 0) : 0;
+              const liquido = valorExibido + ajuste;
+              const detalheVendas = r.vendas_detalhe?.[k] ?? [];
+              const detalheMovimentos = meio
+                ? [...saidas, ...entradas].filter((m) => (m.meio ?? 'dinheiro') === meio)
+                : [];
+              const temDetalhe = detalheVendas.length > 0 || detalheMovimentos.length > 0;
+              const aberto = detalheAberto === k;
               return (
-                <div key={k} className="text-base">
-                  <span className="text-[#71717A] dark:text-[#A1A1AA] font-medium">{k === 'pix' ? 'Saldo Pix' : (PL[k] ?? k)}: </span>
-                  <span className="font-bold text-lg text-[#18181B] dark:text-[#F4F4F5]">{fmt(valorExibido)}</span>
-                  {k === 'pix' && (r.pix_calculado ?? 0) !== 0 && (
-                    <span className="text-sm text-[#71717A] dark:text-[#A1A1AA]"> (recebido: {fmt(v)})</span>
+                <div key={k} className="text-base min-w-0">
+                  <div className="flex items-baseline gap-1 flex-wrap">
+                    <span className="text-[#71717A] dark:text-[#A1A1AA] font-medium">{k === 'pix' ? 'Saldo Pix' : (PL[k] ?? k)}: </span>
+                    <span className="font-bold text-lg text-[#18181B] dark:text-[#F4F4F5]">{fmt(liquido)}</span>
+                    {temDetalhe && (
+                      <button
+                        onClick={() => setDetalheAberto(aberto ? null : k)}
+                        className="text-[10px] font-bold text-[#FF441F] hover:underline">
+                        {aberto ? 'ocultar' : 'mostrar detalhado'}
+                      </button>
+                    )}
+                  </div>
+                  {(ajuste !== 0 || (k === 'pix' && (r.pix_calculado ?? 0) !== 0)) && (
+                    <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                      Venda: {fmt(valorExibido)}
+                      {k === 'pix' && (r.pix_calculado ?? 0) !== 0 && <> (recebido: {fmt(v)})</>}
+                    </p>
+                  )}
+                  {aberto && (
+                    <div className="mt-1.5 space-y-1 max-h-40 overflow-y-auto bg-white dark:bg-[#27272A] rounded-lg p-2 border border-[#E4E4E7] dark:border-[#3F3F46]">
+                      {detalheVendas.map((dv, i) => (
+                        <div key={`v${i}`} className="flex justify-between items-center text-xs gap-2">
+                          <span className="text-[#71717A] dark:text-[#A1A1AA] truncate">
+                            {dv.numero_comanda ? `Comanda #${dv.numero_comanda}${dv.mesa ? ` · ${dv.mesa}` : ''}` : `Pedido #${dv.order_id}`}
+                            {dv.cliente_nome ? ` · ${dv.cliente_nome}` : ''}
+                          </span>
+                          <span className="font-bold text-[#18181B] dark:text-[#F4F4F5] flex-shrink-0">{fmt(dv.valor)}</span>
+                        </div>
+                      ))}
+                      {detalheMovimentos.map((m, i) => (
+                        <div key={`m${i}`} className="flex justify-between items-center text-xs gap-2">
+                          <span className="text-[#71717A] dark:text-[#A1A1AA] truncate">{saidas.includes(m) ? 'Sangria' : 'Adição'}: {m.descricao}</span>
+                          <span className={`font-bold flex-shrink-0 ${saidas.includes(m) ? 'text-red-500 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
+                            {saidas.includes(m) ? '- ' : '+ '}{fmt(m.valor)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               );
